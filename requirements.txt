@@ -1,2 +1,2 @@
-nmrglue==0.9
-python-irodsclient==1.1.6
+nmrglue==0.11
+python-irodsclient==3.2.0

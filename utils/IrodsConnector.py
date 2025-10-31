@@ -45,7 +45,7 @@ RESC_NAME = irods.models.Resource.name
 RESC_PARENT = irods.models.Resource.parent
 RESC_STATUS = irods.models.Resource.status
 RESC_CONTEXT = irods.models.Resource.context
-USER_GROUP_NAME = irods.models.UserGroup.name
+USER_GROUP_NAME = irods.models.Group.name
 USER_NAME = irods.models.User.name
 USER_TYPE = irods.models.User.type
 # Query operators
