@@ -39,5 +39,6 @@ if __name__ == "__main__":
             p.opt.nmr_data_rdms_folder,
             p.opt.nmr_csv_name,
             p.opt.max_depth,
-            conn
+            conn,
+            zipped=p.opt.zipped
         ).execute()

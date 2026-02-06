@@ -16,15 +16,17 @@ SYSTEM_NMR_META_VERSION = 'sysmdt_nmr_meta_version'
 
 class NMR_meta_binder():
 
-    def __init__(self, path_to_local_folder, path_to_rdms_folder, path_to_csv_file, max_depth, irods_connector):
+    def __init__(self, path_to_local_folder, path_to_rdms_folder, path_to_csv_file, max_depth, irods_connector, zipped=False):
         self.path_to_local_folder = os.path.expanduser(path_to_local_folder)
         self.path_to_rdms_folder = path_to_rdms_folder
         self.irods_connector = irods_connector
         self.path_to_csv_file = path_to_csv_file
         self.max_depth = max_depth
+        self.zipped = zipped
         logging.debug(f'path_to_local_folder : {path_to_local_folder}')
         logging.debug(f'path_to_rdms_folder  : {path_to_rdms_folder}')
         logging.debug(f'path_to_csv_file     : {path_to_csv_file}')
+        logging.debug(f'zipped mode       : {zipped}')
         self.all_metadata = []
         self.keys = []
 
@@ -55,17 +57,23 @@ class NMR_meta_binder():
 
     def bind_metadata(self, experiment_folder):
         logging.info(f'Analyzing `{experiment_folder}`')
+
         experiment_folder_on_irods = self._get_path_on_irods_server(experiment_folder)
-        logging.info(f'\t Corresponding iRODS folder: `{experiment_folder_on_irods}`')
+        item_type = "data object" if self.zipped else "collection"
+        logging.info(f'\t Corresponding iRODS {item_type}: `{experiment_folder_on_irods}`')
 
         try:
-            irods_collection_of_experiment = self.irods_connector.get_collection(experiment_folder_on_irods)
-        except irods.exception.CollectionDoesNotExist:
-            logging.warning(f'\t\t iRODS collection does not exist `{experiment_folder_on_irods}`')
+            if self.zipped:
+                irods_item = self.irods_connector.get_dataobject(experiment_folder_on_irods)
+            else:
+                irods_item = self.irods_connector.get_collection(experiment_folder_on_irods)
+        except (irods.exception.CollectionDoesNotExist,
+                irods.exception.DataObjectDoesNotExist):
+            logging.warning(f'\t\t iRODS {item_type} does not exist `{experiment_folder_on_irods}`')
             return
-        
-        if irods_collection_of_experiment.metadata.get_all(SYSTEM_NMR_META):
-            logging.warning(f'\t\tiRODS collection `{experiment_folder_on_irods}` already has nmr metadata')
+
+        if irods_item.metadata.get_all(SYSTEM_NMR_META):
+            logging.warning(f'\t\tiRODS {item_type} `{experiment_folder_on_irods}` already has nmr metadata')
             return
 
         metadata = nmr_parser.parse(experiment_folder)
@@ -73,16 +81,20 @@ class NMR_meta_binder():
             logging.warning(f'\t\tCannot extract metadata for experiment `{experiment_folder}`')
             return
 
-        prepared_metadata = self._prepare_metadata(metadata)
+        prepared_metadata = self._prepare_metadata(metadata, experiment_folder_on_irods)
         separator = '\n\t\t'
         logging.debug(f"\t\tPrepared metadata { separator.join( [f'A: {a:25} V: {v:20}: U: {u}' for a,v,u in prepared_metadata ] ) }")
-        if not self.irods_connector.addMultipleMetadata([irods_collection_of_experiment], prepared_metadata):
+        if not self.irods_connector.addMultipleMetadata([irods_item], prepared_metadata):
             logging.error(f'Could not attach metadata to `{experiment_folder_on_irods}`')
 
         self._attach_to_csv_overview(experiment_folder, prepared_metadata)
-        logging.info(f'\t\tAttached metadata to collection `{experiment_folder_on_irods}`')
+        logging.info(f'\t\tAttached metadata to {item_type} `{experiment_folder_on_irods}`')
+    
+    def _clean_sample_name(self, sample_name: str) -> str:
+        """Mimic the upload cleaning logic: collapse whitespace → single '_'."""
+        return "_".join(sample_name.split())
 
-    def _prepare_metadata(self, metadata):
+    def _prepare_metadata(self, metadata, irods_experiment_path):
         prepared_meta = [
             [SYSTEM_NMR_META, f'{datetime.datetime.now()}', ''],
             [SYSTEM_NMR_META_VERSION, nmr_parser.NMR_PARSER_VERSION, '']
@@ -90,16 +102,46 @@ class NMR_meta_binder():
 
         for (key, value, unit) in metadata:
             if key == 'Parameter_file':
-                value = self._get_path_on_irods_server(value)
+                if self.zipped:
+                    # In zipped mode the parameter files live inside the ZIP.
+                    # We point to the ZIP itself as the container on iRODS.
+                    value = str(irods_experiment_path)
+                else:
+                    value = self._get_path_on_irods_server(value)
             if not value:
                 value = 'NA'
             prepared_meta.append([f'nmr::{key}', f'{value}', f'{unit}'])
         return prepared_meta
 
-    def _get_path_on_irods_server(self, experiment_folder):
-        relative_path_to_experiment = os.path.relpath(os.path.expanduser(experiment_folder), self.path_to_local_folder)
+    def _get_path_on_irods_server(self, local_path):
+        """Return the iRODS path for a local folder or experiment.
 
-        return irods.path.iRODSPath(self.path_to_rdms_folder, relative_path_to_experiment)
+        In normal mode → same relative path (collection).
+        In --zipped mode and the local_path is an experiment folder
+        → SampleFolder/cleanedSample_ExpNum.zip (data object).
+        """
+        relative = os.path.relpath(os.path.expanduser(local_path),
+                                   self.path_to_local_folder)
+
+        if not self.zipped or not nmr_parser.is_experiment(local_path):
+            # Normal case (or intermediate folder) → keep original relative path
+            return irods.path.iRODSPath(self.path_to_rdms_folder, relative)
+
+        # ── Zipped experiment case ──
+        # local_path example: .../quinine_z114607_0280/6
+        sample_local = os.path.dirname(local_path)          # the sample folder
+        sample_name = os.path.basename(sample_local)        # "quinine_z114607_0280" or "2H lock"
+        exp_name = os.path.basename(local_path)             # "6"
+
+        cleaned_sample = self._clean_sample_name(sample_name)
+        zip_name = f"{cleaned_sample}_{exp_name}.zip"
+
+        # Keep the original sample-folder name (with spaces if any) on iRODS,
+        # only the ZIP filename is cleaned.
+        relative_to_sample = os.path.relpath(sample_local, self.path_to_local_folder)
+        zip_relative = irods.path.iRODSPath(relative_to_sample, zip_name)
+
+        return irods.path.iRODSPath(self.path_to_rdms_folder, zip_relative)
 
     def _attach_to_csv_overview(self, experiment_folder, metadata):
         if not self.path_to_csv_file:
@@ -151,6 +193,8 @@ class NMR_meta_binder():
                     n2 -= 1
 
         return metadata_row
+
+
 
 
 def get_subdirectories(path):

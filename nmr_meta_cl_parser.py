@@ -63,3 +63,8 @@ class Nmr_meta_cl_parser(BaseClParser):
                                  help="Location on disk where the log files will be stored. If no value is specifed, "
                                  "the log files will be written in the main script folder."
                                  "Warning: the location must exist and will not be created")
+        self.parser.add_argument("--zipped", action="store_true", default=False,
+                                 help="If set, the NMR experiments are stored on iRODS as zipped files "
+                                      "following the naming convention: "
+                                      "SampleName_cleaned_ExpNum.zip. "
+                                      "Metadata will be attached to the ZIP data object instead of a collection.")
