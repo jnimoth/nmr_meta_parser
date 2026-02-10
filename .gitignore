@@ -5,3 +5,4 @@ doc/**
 .sourcery.yaml
 *.log
 *.log.*
+examples

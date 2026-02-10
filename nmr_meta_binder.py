@@ -25,11 +25,24 @@ class NMR_meta_binder():
         self.max_depth = max_depth
         self.zipped = zipped
         self.single_experiment = single_experiment
+
+        # === NEW: Pre-query for existing metadata ===
+        self.existing_metadata_paths = set()
+        if not self.single_experiment:  # skip in single mode (not worth it)
+            try:
+                self.existing_metadata_paths = self.irods_connector.get_paths_with_nmr_metadata(
+                    self.path_to_rdms_folder
+                )
+            except Exception as e:
+                logging.warning(f"Pre-query failed: {e}. Will fall back to per-item checks.")
+
         logging.debug(f'path_to_local_folder : {path_to_local_folder}')
         logging.debug(f'path_to_rdms_folder  : {path_to_rdms_folder}')
         logging.debug(f'path_to_csv_file     : {path_to_csv_file}')
         logging.debug(f'zipped mode          : {zipped}')
         logging.debug(f'single_experiment    : {single_experiment}')
+        logging.debug(f'Pre-fetched existing metadata paths: {len(self.existing_metadata_paths):,}')
+
         self.all_metadata = []
         self.keys = []
 
@@ -41,19 +54,11 @@ class NMR_meta_binder():
             logging.info(f'Processing single experiment: {self.path_to_local_folder}')
             self.bind_metadata(self.path_to_local_folder)
         else:
-            # Existing bulk behaviour
             if not self.irods_connector.collection_exists(self.path_to_rdms_folder):
                 logging.warning(f'Irods collection {self.path_to_rdms_folder} does not exist!')
             else:
                 self.scan_directory_and_subfolders(self.path_to_local_folder, depth=0)
         self.print_csv_if_needed()
-
-    # ---- THE REST OF THE FILE IS COMPLETELY UNCHANGED ----
-    # (scan_directory_and_subfolders, bind_metadata, _clean_sample_name,
-    # _prepare_metadata, _get_path_on_irods_server, _attach_to_csv_overview,
-    # print_csv_if_needed, _map_current_keys_to_header,
-    # get_subdirectories, get_all_experiment_folders)
-    # Just copy-paste everything from your current nmr_meta_binder.py below this line
 
     def scan_directory_and_subfolders(self, current_path, depth):
         try:
@@ -77,10 +82,16 @@ class NMR_meta_binder():
             logging.debug(f'{current_path} : exception occurred analyzing current_path {e}')
 
     def bind_metadata(self, experiment_folder):
-        logging.info(f'Analyzing `{experiment_folder}`')
-
         experiment_folder_on_irods = self._get_path_on_irods_server(experiment_folder)
+        irods_path_str = str(experiment_folder_on_irods)
+
+        # === Early skip using pre-query ===
+        if irods_path_str in self.existing_metadata_paths:
+            logging.debug(f"Pre-query skip: {experiment_folder} already has metadata")
+            return
+
         item_type = "data object" if self.zipped else "collection"
+        logging.info(f'Analyzing `{experiment_folder}`')
         logging.info(f'\t Corresponding iRODS {item_type}: `{experiment_folder_on_irods}`')
 
         try:
@@ -93,6 +104,7 @@ class NMR_meta_binder():
             logging.warning(f'\t\t iRODS {item_type} does not exist `{experiment_folder_on_irods}`')
             return
 
+        # Fallback check (in case pre-query missed something)
         if irods_item.metadata.get_all(SYSTEM_NMR_META):
             logging.warning(f'\t\tiRODS {item_type} `{experiment_folder_on_irods}` already has nmr metadata')
             return
@@ -207,6 +219,7 @@ class NMR_meta_binder():
         return metadata_row
 
 
+# These helper functions stay outside the class (they don't need self)
 def get_subdirectories(path):
     try:
         return (f.path for f in os.scandir(path) if f.is_dir())

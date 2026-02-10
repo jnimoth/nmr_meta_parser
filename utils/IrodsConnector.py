@@ -25,6 +25,9 @@ import irods.rule
 import irods.session
 import irods.ticket
 
+from irods.column import Like
+from irods.models import Collection, DataObject, CollectionMeta, DataObjectMeta
+
 import utils
 
 # Keywords
@@ -801,6 +804,41 @@ class IrodsConnector():
             return self.session.collections.get(path)
         raise irods.exception.CollectionDoesNotExist(path)
 
+    def get_paths_with_nmr_metadata(self, root_path):
+       """
+       Bulk query: return set of all full paths (collections + data objects)
+       under root_path that already have sysmdt_nmr_meta_extractor metadata.
+       """
+       paths = set()
+       meta_key = "sysmdt_nmr_meta_extractor"
+   
+       # Collections
+       try:
+           coll_q = self.session.query(Collection.name).filter(
+               CollectionMeta.name == meta_key,
+               Like(Collection.name, f"{root_path}%")
+           )
+           for row in coll_q:
+               paths.add(row[Collection.name])
+       except Exception as e:
+           logging.warning(f"Pre-query (collections) failed: {e}")
+   
+       # Data objects
+       try:
+           data_q = self.session.query(Collection.name, DataObject.name).filter(
+               DataObjectMeta.name == meta_key,
+               Like(Collection.name, f"{root_path}%")
+           )
+           for row in data_q:
+               full = f"{row[Collection.name]}/{row[DataObject.name]}"
+               paths.add(full)
+       except Exception as e:
+           logging.warning(f"Pre-query (data objects) failed: {e}")
+   
+       logging.info(f"Pre-query found {len(paths):,} items with existing NMR metadata "
+                    f"under {root_path}")
+       return paths
+   
     def irods_put(self, local_path, irods_path, **options):
         """Upload `local_path` to `irods_path` following iRODS
         `options`.
