@@ -29,16 +29,17 @@ if __name__ == "__main__":
 
     utils.utils.setup_logger(p.opt.log_files_location, 'NMR_meta_logger', get_logging_level(p.opt.log_level))
 
+    mode = "SINGLE-EXPERIMENT" if p.opt.single_experiment else "BULK"
+    logging.info(f'Starting NMR metadata binding in {mode} mode')
+
     conn = get_connector(p.opt)
 
-    if not conn.collection_exists(p.opt.nmr_data_rdms_folder):
-        logging.warning(f'Irods collection {p.opt.nmr_data_rdms_folder} does not exist!')
-    else:
-        NMR_meta_binder(
-            p.opt.nmr_data_local_folder,
-            p.opt.nmr_data_rdms_folder,
-            p.opt.nmr_csv_name,
-            p.opt.max_depth,
-            conn,
-            zipped=p.opt.zipped
-        ).execute()
+    NMR_meta_binder(
+        p.opt.nmr_data_local_folder,
+        p.opt.nmr_data_rdms_folder,
+        p.opt.nmr_csv_name,
+        p.opt.max_depth,
+        conn,
+        zipped=p.opt.zipped,
+        single_experiment=p.opt.single_experiment
+    ).execute()

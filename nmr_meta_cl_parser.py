@@ -38,21 +38,23 @@ class Nmr_meta_cl_parser(BaseClParser):
                                  'default ~/.irods/.irodsA')
 
         self.parser.add_argument("--nmr-data-local-folder", type=str, required=True, default=os.getcwd(),
-                                 help='Local path to the folder with the organized nmr data')
+                                 help='In bulk mode: local root folder with many experiments. '
+                                      'In single mode: exact path to one experiment folder.')
 
         self.parser.add_argument("--nmr-data-rdms-folder", type=str, required=False, default='',
-                                 help='Path on the rdms with the organized nmr data')
+                                 help='In bulk mode: iRODS root collection. '
+                                      'In single mode: exact iRODS path to the collection or ZIP file.')
 
         self.parser.add_argument("--log-level", type=str, required=False, default='info',
                                  choices=['info', 'debug', 'warning'],
                                  help='Level of information to be given in the logs')
 
         self.parser.add_argument("--nmr-csv-name", type=str, required=False, default='',
-                                 help='File name of the summary CSV with metadta')
+                                 help='File name of the summary CSV with metadata')
 
         self.parser.add_argument("--max-depth", type=int, required=False, default=4,
                                  help='Max depth level of the experiment folder with respect'
-                                 ' to the requested folder.')
+                                 ' to the requested folder (only used in bulk mode).')
 
         self.parser.add_argument("--analyse-localy", type=str, required=False, default='n',
                                  help='Use to investigate the metadata on the local folder.'
@@ -63,8 +65,12 @@ class Nmr_meta_cl_parser(BaseClParser):
                                  help="Location on disk where the log files will be stored. If no value is specifed, "
                                  "the log files will be written in the main script folder."
                                  "Warning: the location must exist and will not be created")
+
         self.parser.add_argument("--zipped", action="store_true", default=False,
                                  help="If set, the NMR experiments are stored on iRODS as zipped files "
-                                      "following the naming convention: "
-                                      "SampleName_cleaned_ExpNum.zip. "
+                                      "following the naming convention: SampleName_cleaned_ExpNum.zip. "
                                       "Metadata will be attached to the ZIP data object instead of a collection.")
+
+        self.parser.add_argument("--single-experiment", action="store_true", default=False,
+                                 help="Process exactly one experiment. Use the exact local experiment folder "
+                                      "and the exact iRODS collection or ZIP path. No recursive scanning.")
