@@ -35,40 +35,40 @@ pip install -r requirements.txt
 The following command will display the help for using the tool:
 
 ```
-python3 nmr_meta_main.py --help 
+python3 nmr_meta_main.py --help                                                                                                   
+usage: nmr_meta_main.py [-h] [--irods-env-file IRODS_ENV_FILE] [--irods-auth-file IRODS_AUTH_FILE] --nmr-data-local-folder NMR_DATA_LOCAL_FOLDER                                             
+                        [--nmr-data-rdms-folder NMR_DATA_RDMS_FOLDER] [--log-level {info,debug,warning}] [--nmr-csv-name NMR_CSV_NAME] [--max-depth MAX_DEPTH]                               
+                        [--analyse-localy ANALYSE_LOCALY] [--log-files-location LOG_FILES_LOCATION] [--zipped] [--single-experiment]                                                         
 
-usage: nmr_meta_main.py [-h] [--irods-env-file IRODS_ENV_FILE] [--irods-auth-file IRODS_AUTH_FILE] --nmr-data-local-folder NMR_DATA_LOCAL_FOLDER
-                        --nmr-data-rdms-folder NMR_DATA_RDMS_FOLDER [--log-level {info,debug,warning}] [--nmr-csv-name NMR_CSV_NAME]
-
-optional arguments:
+options:
   -h, --help            show this help message and exit
   --irods-env-file IRODS_ENV_FILE
-                        Local path to the environment file.If no authentication file has been provided, system will select default ~/.irods/irods_environment.json
-                        (default: None)
+                        Local path to the environment file.If no authentication file has been provided, system will select default ~/.irods/irods_environment.json (default: None)
   --irods-auth-file IRODS_AUTH_FILE
-                        Local path to the corresponding authentication file.If no authentication file has been provided, system will select default ~/.irods/.irodsA
-                        (default: None)
-  --nmr-data-local-folder NMR_DATA_LOCAL_FOLDER
-                        Local path to the folder with the organized nmr data (default: current working directory)
+                        Local path to the corresponding authentication file.If no authentication file has been provided, system will select default ~/.irods/.irodsA (default: None)
+  --nmr-data-local-folder NMR_DATA_LOCAL_FOLDER 
+                        In bulk mode: local root folder with many experiments. In single mode: exact path to one experiment folder. (default:
+                        current working directory)
   --nmr-data-rdms-folder NMR_DATA_RDMS_FOLDER
-                        Path on the rdms with the organized nmr data (default: None)
+                        In bulk mode: iRODS root collection. In single mode: exact iRODS path to the collection or ZIP file. (default: )
   --log-level {info,debug,warning}
                         Level of information to be given in the logs (default: info)
   --nmr-csv-name NMR_CSV_NAME
-                        File name of the summary CSV with metadta (default: )
+                        File name of the summary CSV with metadata (default: )
   --max-depth MAX_DEPTH
-                        Max depth level of the experiment folder with respect to the requested folder. (default: 4)
+                        Max depth level of the experiment folder with respect to the requested folder (only used in bulk mode). (default: 4)
   --analyse-localy ANALYSE_LOCALY
-                        Use to investigate the metadata on the local folder.If set to y, the system will only analyse the
-                        metadata locally without looking at any irods environment (default: n)
+                        Use to investigate the metadata on the local folder.If set to y, the system will only analyse the metadata locally without looking at any irods environment
+                        (default: n)
   --log-files-location LOG_FILES_LOCATION
-                        Location on disk where the log files will be stored.
-                        If no value is specifed, the log files will be written
-                        in the main script folder.Warning: the location must
-                        exist and will not be created (default:
-                        script directory)
+                        Location on disk where the log files will be stored. If no value is specifed, the log files will be written in the main script folder.Warning: the location must
+                        exist and will not be created (default: current working directory)
+  --zipped              If set, the NMR experiments are stored on iRODS as zipped files following the naming convention: SampleName_cleaned_ExpNum.zip. Metadata will be attached to the
+                        ZIP data object instead of a collection. (default: False)
+  --single-experiment   Process exactly one experiment. Use the exact local experiment folder and the exact iRODS collection or ZIP path. No recursive scanning. (default: False)
 
 ```
+
 When both the `--irods-env-file` and `--irods-auth-file` are empty, the script will automatically select the current active irods connection. Alternatively, one can provide a corresponding pair `--irods-env-file` and `--irods-auth-file` 
 
 #### Remark
@@ -89,6 +89,10 @@ python3 nmr_meta_main.py --nmr-data-local-folder=./data --nmr-data-rdms-folder=/
 ```
 
 the tool searches the local folder `./data` for nmr experiments. For every experiment found, it checks whether the corresponding data is already on the RDMS system and that the metadata has not yet been attached.
+
+**Note:**
+
+The script will run a single query on the iRODS location inititally to check if there is already NMR data with the `sysmdt_nmr_meta_extractor` metadata key. If they are found, they are skipped to improve the performance on very big collections.
 
 if the metadata has not yet been attached on RDMS, the metadata is extracted from the local experiment folder and attached to the corresponding RDMS experiment folder. 
 
